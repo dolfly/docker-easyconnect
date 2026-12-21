@@ -113,6 +113,8 @@ runs:
 
     - name: Push Docker image
       shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
       run: |
         # 镜像名默认从仓库所属用户推导，未显式传入时为 <registry>/<owner>/{easyconnect,atrust,etrust}
         registry="${{ inputs.registry }}"
@@ -147,6 +149,32 @@ runs:
             ;;
         esac
 
+        # ghcr 没有按 tag 删除的接口，需先列出包版本、按 tag 找到 version id 再删。
+        # 分架构 tag 在 manifest 合并后即属临时产物，故合并完立刻清理。
+        repo_owner_type="$( curl -sS -H "Authorization: Bearer $GITHUB_TOKEN" \
+                             "https://api.github.com/repos/$GITHUB_REPOSITORY" | jq -r .owner.type )"
+        case "$repo_owner_type" in
+          Organization) pkg_scope=orgs ;;
+          *) pkg_scope=users ;;
+        esac
+        delete_tag() {
+          image="$1"
+          tag="$2"
+          pkg="${image##*/}"
+          id="$( curl -sS -H "Authorization: Bearer $GITHUB_TOKEN" \
+                   "https://api.github.com/${pkg_scope}/${owner}/packages/container/${pkg}/versions?per_page=100" |
+                 jq -r --arg t "$tag" '.[] | select(.metadata.container.tags | index($t)) | .id' | head -1 )"
+          if [ -z "$id" ]; then
+            echo "delete_tag: $image:$tag not found, skip"
+            return 0
+          fi
+          # 清理失败不应让整条流水线失败，仅告警
+          curl -sS -o /dev/null -w "delete_tag: $image:$tag -> http=%{http_code}\n" \
+            -X DELETE -H "Authorization: Bearer $GITHUB_TOKEN" \
+            "https://api.github.com/${pkg_scope}/${owner}/packages/container/${pkg}/versions/${id}" ||
+            echo "delete_tag: $image:$tag failed, ignored"
+        }
+
         docker push --all-tags $ec_image_name
         docker push --all-tags $atrust_image_name
         docker push --all-tags $etrust_image_name
@@ -165,6 +193,10 @@ runs:
               done
               docker manifest push $ec_image_name:$(to-tag $prefix $vncless)
             fi
+
+            for arch in ${{ inputs.archs }}; do
+              delete_tag $ec_image_name $(to-tag $prefix $vncless $ver $arch)
+            done
           done
         done
 
@@ -178,10 +210,18 @@ runs:
           docker manifest push $atrust_image_name:$(to-tag $prefix $vncless)
 
           for arch in ${{ inputs.archs }}; do
+            [ ! -e build-args/atrust-$arch.txt ] || delete_tag $atrust_image_name $(to-tag $prefix $vncless $arch)
+          done
+
+          for arch in ${{ inputs.archs }}; do
             if [ -e build-args/etrust-"$arch".txt ]; then
               docker manifest create $etrust_image_name:$(to-tag $prefix $vncless) --amend $etrust_image_name:$(to-tag $prefix $vncless $arch)
             fi
           done
 
           docker manifest push $etrust_image_name:$(to-tag $prefix $vncless)
+
+          for arch in ${{ inputs.archs }}; do
+            [ ! -e build-args/etrust-$arch.txt ] || delete_tag $etrust_image_name $(to-tag $prefix $vncless $arch)
+          done
         done
