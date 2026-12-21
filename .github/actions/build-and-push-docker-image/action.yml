@@ -1,22 +1,28 @@
 name: Build and Push Docker Image
-description: Build and Push Docker Image
+description: Build and Push Docker Image to GitHub Container Registry
 inputs:
+  registry:
+    description: 'Image registry, empty means ghcr.io'
+    required: false
+    default: ''
   registry_username:
-    description: "Username for image registry"
-    required: true
+    description: 'Username for image registry, empty means github.actor'
+    required: false
+    default: ''
   registry_password:
-    description: "Password for image registry"
-    required: true
+    description: 'Password for image registry, empty means github.token'
+    required: false
+    default: ''
   ec_image_name:
-    description: 'Name of the easyconnect image to push, empty means ${repo_owner}/easyconnect'
+    description: 'Name of the easyconnect image to push, empty means ${registry}/${repo_owner}/easyconnect'
     required: false
     default: ''
   atrust_image_name:
-    description: 'Name of the atrust image to push, empty means ${repo_owner}/atrust'
+    description: 'Name of the atrust image to push, empty means ${registry}/${repo_owner}/atrust'
     required: false
     default: ''
   etrust_image_name:
-    description: 'Name of the etrust image to push, empty means ${repo_owner}/etrust'
+    description: 'Name of the etrust image to push, empty means ${registry}/${repo_owner}/etrust'
     required: false
     default: ''
   archs:
@@ -29,30 +35,34 @@ runs:
     - name: Checkout
       uses: actions/checkout@v2
 
-    - name: Login to Docker registry
+    - name: Login to image registry
       uses: docker/login-action@v1
       with:
-        username: ${{ inputs.registry_username }}
-        password: ${{ inputs.registry_password }}
+        registry: ${{ inputs.registry || 'ghcr.io' }}
+        username: ${{ inputs.registry_username || github.actor }}
+        password: ${{ inputs.registry_password || github.token }}
 
     - name: Build Docker image
       shell: bash
       run: |
-        # 镜像名默认从仓库所属用户推导，未显式传入时为 <owner>/{easyconnect,atrust,etrust}
-        owner="${GITHUB_REPOSITORY_OWNER}"
+        # 镜像名默认从仓库所属用户推导，未显式传入时为 <registry>/<owner>/{easyconnect,atrust,etrust}
+        # ghcr.io 要求镜像名全小写，故 owner 与 tag 统一转小写
+        registry="${{ inputs.registry }}"
+        [ -n "$registry" ] || registry="ghcr.io"
+        owner="$( printf %s "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]' )"
         ec_image_name="${{ inputs.ec_image_name }}"
         atrust_image_name="${{ inputs.atrust_image_name }}"
         etrust_image_name="${{ inputs.etrust_image_name }}"
-        [ -n "$ec_image_name" ] || ec_image_name="$owner/easyconnect"
-        [ -n "$atrust_image_name" ] || atrust_image_name="$owner/atrust"
-        [ -n "$etrust_image_name" ] || etrust_image_name="$owner/etrust"
+        [ -n "$ec_image_name" ] || ec_image_name="$registry/$owner/easyconnect"
+        [ -n "$atrust_image_name" ] || atrust_image_name="$registry/$owner/atrust"
+        [ -n "$etrust_image_name" ] || etrust_image_name="$registry/$owner/etrust"
         # 构建中间态镜像 tag，供各 Dockerfile 的 COPY --from 使用
         build_image="$ec_image_name:build"
 
         to-tag() {
           tag="$( IFS=-; printf %s "$*"; )"
           if [ -n "$tag" ]; then
-            printf %s "$tag"
+            printf %s "$tag" | tr '[:upper:]' '[:lower:]'
           else
             echo latest
           fi
@@ -104,22 +114,22 @@ runs:
     - name: Push Docker image
       shell: bash
       run: |
-        # 镜像名默认从仓库所属用户推导，未显式传入时为 <owner>/{easyconnect,atrust,etrust}
-        owner="${GITHUB_REPOSITORY_OWNER}"
+        # 镜像名默认从仓库所属用户推导，未显式传入时为 <registry>/<owner>/{easyconnect,atrust,etrust}
+        registry="${{ inputs.registry }}"
+        [ -n "$registry" ] || registry="ghcr.io"
+        owner="$( printf %s "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]' )"
         ec_image_name="${{ inputs.ec_image_name }}"
         atrust_image_name="${{ inputs.atrust_image_name }}"
         etrust_image_name="${{ inputs.etrust_image_name }}"
-        [ -n "$ec_image_name" ] || ec_image_name="$owner/easyconnect"
-        [ -n "$atrust_image_name" ] || atrust_image_name="$owner/atrust"
-        [ -n "$etrust_image_name" ] || etrust_image_name="$owner/etrust"
-        # 构建中间态镜像 tag，供各 Dockerfile 的 COPY --from 使用
-        build_image="$ec_image_name:build"
+        [ -n "$ec_image_name" ] || ec_image_name="$registry/$owner/easyconnect"
+        [ -n "$atrust_image_name" ] || atrust_image_name="$registry/$owner/atrust"
+        [ -n "$etrust_image_name" ] || etrust_image_name="$registry/$owner/etrust"
 
         to-tag() {
           IFS=-
           tag="$(printf %s "$*")"
           if [ -n "$tag" ]; then
-            printf %s "$tag"
+            printf %s "$tag" | tr '[:upper:]' '[:lower:]'
           else
             echo latest
           fi
@@ -136,15 +146,6 @@ runs:
             prefix="$branch"
             ;;
         esac
-
-        token="$( curl -sH "Content-Type: application/json" \
-                    -X POST -d "{\"username\": \"${{ inputs.registry_username }}\", \"password\": \"${{ inputs.registry_password }}\"}" \
-                    https://hub.docker.com/v2/users/login/ |
-                  jq -r .token )"
-        delete_tag() {
-            curl -sH "Content-Type: application/json" -X DELETE -H "Authorization: JWT $token" \
-                  https://hub.docker.com/v2/repositories/$1/tags/$2/
-        }
 
         docker push --all-tags $ec_image_name
         docker push --all-tags $atrust_image_name
@@ -164,10 +165,6 @@ runs:
               done
               docker manifest push $ec_image_name:$(to-tag $prefix $vncless)
             fi
-
-            for arch in ${{ inputs.archs }}; do
-              delete_tag $ec_image_name $(to-tag $prefix $vncless $ver $arch)
-            done
           done
         done
 
@@ -181,18 +178,10 @@ runs:
           docker manifest push $atrust_image_name:$(to-tag $prefix $vncless)
 
           for arch in ${{ inputs.archs }}; do
-            [ ! -e build-args/atrust-$arch.txt ] || delete_tag $atrust_image_name $(to-tag $prefix $vncless $arch)
-          done
-
-          for arch in ${{ inputs.archs }}; do
             if [ -e build-args/etrust-"$arch".txt ]; then
               docker manifest create $etrust_image_name:$(to-tag $prefix $vncless) --amend $etrust_image_name:$(to-tag $prefix $vncless $arch)
             fi
           done
 
           docker manifest push $etrust_image_name:$(to-tag $prefix $vncless)
-
-          for arch in ${{ inputs.archs }}; do
-            [ ! -e build-args/etrust-$arch.txt ] || delete_tag $etrust_image_name $(to-tag $prefix $vncless $arch)
-          done
         done
