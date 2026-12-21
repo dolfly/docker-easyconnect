@@ -82,6 +82,39 @@ case "$_VPN_TYPE" in
 			$VPN_UI --no-sandbox
 		}'
 		;;
+	ETRUST )
+		echo '
+		VPN_ROOT=/usr/local/etrust
+		VPN_BIN=$VPN_ROOT/bin
+		VPN_UI=$VPN_ROOT/ui/etrust-ui
+		VPN_TUN=etrust0
+		FORCE_OPEN_PORTS=
+		VPN_PROCS="etrust-serverd etrust-ui etrust-csproxyd etrust-cmdclient etrust-dnsproxy"
+		vpn_daemon() {
+			# eTrust(csproxyd) 以相对路径 ./lib/ 加载 ScS 插件，必须在安装目录 /usr/local/etrust 下启动，
+			# 否则 opendir ./lib/ 失败(loadScsPlugins error)，数据面起不来。
+			cd "$VPN_ROOT" || return 1
+			# 启动核心守护进程 etrust-serverd（其后台会按需拉起 etrust-csproxyd / etrust-dnsproxy / strongSwan）。
+			./etrust-serverd >/dev/null 2>&1 &
+			# 网络守护：eTrust 登录后会下发 OUTPUT 拦截链 ETRUST_ACCESSRESTRICT(末尾默认 DROP，仅放行内网网段)
+			# 并改写 /etc/resolv.conf。在容器里这会把 danted/tinyproxy/VNC 的正常出网全部掐断(表现为“网络断了”)。
+			# 此处持续清除该拦截链，保证容器自身网络(及代理/VNC)不被 eTrust 的安全策略打断。单实例，避免重连时堆积。
+			if [ ! -e /tmp/etrust_netguard.pid ] || ! kill -0 "$(cat /tmp/etrust_netguard.pid 2>/dev/null)" 2>/dev/null; then
+				(
+					while true; do
+						iptables -D OUTPUT -j ETRUST_ACCESSRESTRICT 2>/dev/null
+						iptables -F ETRUST_ACCESSRESTRICT 2>/dev/null
+						sleep 2
+					done
+				) &
+				echo $! > /tmp/etrust_netguard.pid
+			fi
+		}
+		vpn_ui() {
+			cd "$VPN_ROOT" || return 1
+			"$VPN_UI"
+		}'
+		;;
 	* )
 		echo "ERROR: Unknown _VPN_TYPE: $_VPN_TYPE" >&2
 		;;

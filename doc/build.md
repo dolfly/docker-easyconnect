@@ -49,8 +49,8 @@
 ``` bash
 git clone https://github.com/hagb/docker-easyconnect.git
 cd docker-easyconnect
-docker image build -f Dockerfile.build -t hagb/docker-easyconnect:build --build-arg EC_HOST=amd64 .
-docker image build --tag hagb/docker-easyconnect -f Dockerfile.cli --build-arg EC_HOST=amd64 .
+docker image build -f Dockerfile.build -t <your-name>/easyconnect:build --build-arg EC_HOST=amd64 .
+docker image build --tag <your-name>/easyconnect -f Dockerfile.cli --build-arg EC_HOST=amd64 .
 ```
 
 ### 带 VNC 服务端
@@ -58,8 +58,8 @@ docker image build --tag hagb/docker-easyconnect -f Dockerfile.cli --build-arg E
 ``` bash
 git clone https://github.com/hagb/docker-easyconnect.git
 cd docker-easyconnect
-docker image build $(cat build-args/7.6.7-amd64.txt) -f Dockerfile.build -t hagb/docker-easyconnect:build .
-docker image build $(cat build-args/7.6.7-amd64.txt) --tag hagb/docker-easyconnect -f Dockerfile .
+docker image build $(cat build-args/7.6.7-amd64.txt) -f Dockerfile.build -t <your-name>/easyconnect:build .
+docker image build $(cat build-args/7.6.7-amd64.txt) --tag <your-name>/easyconnect -f Dockerfile .
 ```
 
 ### 使用 X11 socket 而无 VNC 服务端
@@ -67,8 +67,8 @@ docker image build $(cat build-args/7.6.7-amd64.txt) --tag hagb/docker-easyconne
 ``` bash
 git clone https://github.com/hagb/docker-easyconnect.git
 cd docker-easyconnect
-docker image build $(cat build-args/7.6.7-amd64.txt) -f Dockerfile.build -t hagb/docker-easyconnect:build .
-docker image build $(cat build-args/7.6.7-amd64.txt) --tag hagb/docker-easyconnect -f Dockerfile.vncless .
+docker image build $(cat build-args/7.6.7-amd64.txt) -f Dockerfile.build -t <your-name>/easyconnect:build .
+docker image build $(cat build-args/7.6.7-amd64.txt) --tag <your-name>/easyconnect -f Dockerfile.vncless .
 ```
 
 ### 构建带有 chromium 的 VNC 镜像
@@ -78,7 +78,7 @@ docker image build $(cat build-args/7.6.7-amd64.txt) --tag hagb/docker-easyconne
 ```bash
 git clone https://github.com/hagb/docker-easyconnect.git
 cd docker-easyconnect
-docker image build --network host $(cat build-args/atrust-arm64.txt) --build-arg http_proxy=${http_proxy} --build-arg https_proxy=${https_proxy} --build-arg MIRROR_URL="http://mirrors.ustc.edu.cn/debian/" -f Dockerfile.build -t hagb/docker-easyconnect:build .
-docker image build --network host $(cat build-args/atrust-arm64.txt) --build-arg http_proxy=${http_proxy} --build-arg https_proxy=${https_proxy} --build-arg CHROMIUM=1 --build-arg MIRROR_URL="http://mirrors.ustc.edu.cn/debian/" -f Dockerfile -t hagb/docker-atrust:chromium .
+docker image build --network host $(cat build-args/atrust-arm64.txt) --build-arg http_proxy=${http_proxy} --build-arg https_proxy=${https_proxy} --build-arg MIRROR_URL="http://mirrors.ustc.edu.cn/debian/" -f Dockerfile.build -t <your-name>/easyconnect:build .
+docker image build --network host $(cat build-args/atrust-arm64.txt) --build-arg http_proxy=${http_proxy} --build-arg https_proxy=${https_proxy} --build-arg CHROMIUM=1 --build-arg MIRROR_URL="http://mirrors.ustc.edu.cn/debian/" -f Dockerfile -t <your-name>/atrust:chromium .
 ```
 

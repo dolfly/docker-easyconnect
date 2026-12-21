@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   build:
@@ -40,7 +41,4 @@ jobs:
 
       - name: Rebuild EasyConnect
         uses: ./.github/actions/build-and-push-docker-image
-        with:
-          registry_username: ${{secrets.DOCKERHUB_USERNAME}}
-          registry_password: ${{secrets.DOCKERHUB_TOKEN}}
         if: steps.compare.outputs.different == 'true'
