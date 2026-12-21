@@ -1,0 +1,1 @@
+--build-arg VPN_URL=http://bj.bcebos.com/safe-sig/opinit/etrust_1.1.13.13_10782_amd64.deb --build-arg VPN_TYPE=ETRUST --build-arg GOOGLE_CHROME=1
